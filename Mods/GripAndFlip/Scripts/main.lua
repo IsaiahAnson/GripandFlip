@@ -459,13 +459,32 @@ local function FindPoller()
     return nil
 end
 
+local function LaunchPoller(launchKey)
+    -- Only fixed literal commands reach os.execute so special characters in
+    -- %TEMP% or install paths cannot break quoting or inject shell commands.
+    if launchKey == "temp" then
+        os.execute('start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "& (Join-Path $env:TEMP \'GrabRotate3D_keypoll.ps1\')"')
+        return true
+    elseif launchKey == "Mods\\GripAndFlip\\keypoll.ps1" then
+        os.execute('start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "Mods\\GripAndFlip\\keypoll.ps1"')
+        return true
+    elseif launchKey == "ue4ss\\Mods\\GripAndFlip\\keypoll.ps1" then
+        os.execute('start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "ue4ss\\Mods\\GripAndFlip\\keypoll.ps1"')
+        return true
+    elseif launchKey == "..\\ue4ss\\Mods\\GripAndFlip\\keypoll.ps1" then
+        os.execute('start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "..\\ue4ss\\Mods\\GripAndFlip\\keypoll.ps1"')
+        return true
+    end
+    return false
+end
+
 local pollerPath = FindPoller()
 if pollerPath then
     -- Under unreal-shimloader the mod folder is a VIRTUAL path that only the
     -- game process can resolve; PowerShell is a separate process and cannot
     -- open it. Copy the script to the real %TEMP% from in-process (where the
     -- virtual read works) and launch the copy. Also correct for manual installs.
-    local launchPath = pollerPath
+    local launchKey = pollerPath
     pcall(function()
         local tmp = os.getenv("TEMP")
         if not tmp then return end
@@ -479,12 +498,11 @@ if pollerPath then
         if not dst then return end
         dst:write(body)
         dst:close()
-        launchPath = dstPath
+        launchKey = "temp"
     end)
-    local okExec = pcall(function()
-        os.execute('start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' .. launchPath .. '"')
-    end)
-    Log(okExec and ("key poller launched: " .. launchPath) or "WARNING: could not launch key poller - hold/Alt rotation unavailable")
+    local okExec, launched = pcall(LaunchPoller, launchKey)
+    local launchDesc = launchKey == "temp" and "%TEMP%\\GrabRotate3D_keypoll.ps1" or launchKey
+    Log((okExec and launched) and ("key poller launched: " .. launchDesc) or "WARNING: could not launch key poller - hold/Alt rotation unavailable")
 else
     Log("WARNING: keypoll.ps1 not found - hold/Alt rotation unavailable (taps still work)")
 end
